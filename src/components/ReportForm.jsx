@@ -18,10 +18,10 @@ const initialForm = {
   title: '',
   description: '',
   location_name: '',
-  klong: '',
-  tambon: '',
-  amphoe: '',
-  province: '',
+  klong: 'หมู่ 9',
+  tambon: 'คลองห้า',
+  amphoe: 'คลองหลวง',
+  province: 'ปทุมธานี',
   latitude: '',
   longitude: '',
   reporter_name: '',
@@ -41,7 +41,7 @@ function LocationPickerMap({ latitude, longitude, onPick }) {
     const initLng =
       longitude !== '' && !Number.isNaN(Number(longitude)) ? Number(longitude) : 100.7308388;
 
-    const map = L.map(containerRef.current).setView([initLat, initLng], 13);
+    const map = L.map(containerRef.current).setView([initLat, initLng], 14);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
@@ -87,7 +87,7 @@ function LocationPickerMap({ latitude, longitude, onPick }) {
     } else {
       markerRef.current.setLatLng([lat, lng]);
     }
-    map.setView([lat, lng], Math.max(map.getZoom() || 13, 14));
+    map.setView([lat, lng], Math.max(map.getZoom() || 14, 15));
   }, [latitude, longitude]);
 
   return (
@@ -98,7 +98,7 @@ function LocationPickerMap({ latitude, longitude, onPick }) {
   );
 }
 
-export default function ReportForm({ categories, complaints = [], onCreated }) {
+export default function ReportForm({ categories = [], complaints = [], onCreated }) {
   const [form, setForm] = useState(initialForm);
   const [reportImage, setReportImage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -168,6 +168,11 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
       return;
     }
 
+    if (!form.reporter_name.trim() || !form.reporter_phone.trim()) {
+      alert('กรุณากรอกชื่อผู้แจ้งและเบอร์โทรศัพท์เพื่อยืนยันตัวตน');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const ticketCode = String(Math.floor(10000000 + Math.random() * 90000000));
@@ -182,15 +187,16 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
         title: form.title.trim(),
         description: form.description.trim(),
         location_name: form.location_name.trim() || null,
-        klong: form.klong.trim() || null,
-        tambon: form.tambon.trim() || null,
-        amphoe: form.amphoe.trim() || null,
-        province: form.province.trim() || null,
+        klong: 'หมู่ 9',
+        tambon: 'คลองห้า',
+        amphoe: 'คลองหลวง',
+        province: 'ปทุมธานี',
         latitude: form.latitude !== '' ? Number(form.latitude) : null,
         longitude: form.longitude !== '' ? Number(form.longitude) : null,
         image_path: uploadedUrl,
-        reporter_name: form.reporter_name.trim() || null,
-        reporter_phone: form.reporter_phone.trim() || null,
+        reporter_name: form.reporter_name.trim(),
+        reporter_phone: form.reporter_phone.trim(),
+        reporter_device: navigator.userAgent,
         status: 'pending',
       };
 
@@ -202,7 +208,23 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
 
       if (error) throw error;
 
-      await notifyNewComplaint(data, data.categories?.category_name);
+      // ส่งแจ้งเตือนจุดสีแดงเฉพาะฝั่ง "ผู้รับเรื่อง" (ผู้ใหญ่บ้าน/ผู้ช่วย)
+      const { error: notiError } = await supabase.from('notifications').insert([
+        {
+          target_role: 'receiver',
+          category: 'new_complaint',
+          title: `มีเหตุแจ้งปัญหาใหม่ (#${data.ticket_code})`,
+          message: `${data.title}${data.location_name ? ` — ${data.location_name}` : ''}`,
+          ref_id: String(data.ticket_code),
+        },
+      ]);
+      if (notiError) {
+        console.warn('Notification insert error:', notiError.message);
+      }
+
+      if (typeof notifyNewComplaint === 'function') {
+        await notifyNewComplaint(data, data.categories?.category_name);
+      }
 
       setCreatedTicket(data);
       setCopiedCode(false);
@@ -221,7 +243,9 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="rounded-2xl border border-neutral-200 bg-white p-6">
-        <h2 className="mb-4 text-lg font-bold text-neutral-900">แบบฟอร์มแจ้งปัญหาชุมชน</h2>
+        <h2 className="mb-4 text-lg font-bold text-neutral-900">
+          แบบฟอร์มแจ้งปัญหาชุมชน (หมู่ 9 ตำบลคลองห้า)
+        </h2>
 
         {createdTicket && (
           <div className="mb-6 rounded-xl border border-neutral-900 bg-neutral-50 p-4 text-neutral-900">
@@ -312,16 +336,19 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
                 type="text"
                 value={form.location_name}
                 onChange={(e) => setForm({ ...form, location_name: e.target.value })}
+                placeholder="เช่น ปากซอยวัด / หน้าโรงเรียน"
                 className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-neutral-700">คลอง / ซอย</label>
+              <label className="mb-1 block text-xs font-medium text-neutral-700">
+                หมู่ / คลอง / ซอย (ล็อกขอบเขต)
+              </label>
               <input
                 type="text"
                 value={form.klong}
-                onChange={(e) => setForm({ ...form, klong: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
+                readOnly
+                className="w-full cursor-not-allowed rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-sm text-neutral-600 focus:outline-none"
               />
             </div>
           </div>
@@ -332,8 +359,8 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
               <input
                 type="text"
                 value={form.tambon}
-                onChange={(e) => setForm({ ...form, tambon: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
+                readOnly
+                className="w-full cursor-not-allowed rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-sm text-neutral-600 focus:outline-none"
               />
             </div>
             <div>
@@ -341,8 +368,8 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
               <input
                 type="text"
                 value={form.amphoe}
-                onChange={(e) => setForm({ ...form, amphoe: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
+                readOnly
+                className="w-full cursor-not-allowed rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-sm text-neutral-600 focus:outline-none"
               />
             </div>
             <div>
@@ -350,8 +377,8 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
               <input
                 type="text"
                 value={form.province}
-                onChange={(e) => setForm({ ...form, province: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
+                readOnly
+                className="w-full cursor-not-allowed rounded-lg border border-neutral-300 bg-neutral-100 px-3 py-2 text-sm text-neutral-600 focus:outline-none"
               />
             </div>
           </div>
@@ -399,20 +426,29 @@ export default function ReportForm({ categories, complaints = [], onCreated }) {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-neutral-700">ชื่อผู้แจ้ง</label>
+              <label className="mb-1 block text-xs font-medium text-neutral-700">
+                ชื่อผู้แจ้ง * (ต้องระบุตัวตน — คนนอกแจ้งได้)
+              </label>
               <input
                 type="text"
+                required
                 value={form.reporter_name}
                 onChange={(e) => setForm({ ...form, reporter_name: e.target.value })}
+                placeholder="กรุณากรอกชื่อ-นามสกุล"
                 className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-neutral-700">เบอร์โทรศัพท์</label>
+              <label className="mb-1 block text-xs font-medium text-neutral-700">
+                เบอร์โทรศัพท์ * (9-10 หลัก)
+              </label>
               <input
-                type="text"
+                type="tel"
+                required
+                pattern="[0-9]{9,10}"
                 value={form.reporter_phone}
                 onChange={(e) => setForm({ ...form, reporter_phone: e.target.value })}
+                placeholder="เช่น 0812345678"
                 className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none"
               />
             </div>

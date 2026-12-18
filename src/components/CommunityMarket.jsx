@@ -65,8 +65,8 @@ export default function CommunityMarket() {
 
   async function handleCreateItem(e) {
     e.preventDefault();
-    if (!sellerName.trim() || !title.trim()) {
-      alert('กรุณากรอกชื่อผู้ขายและชื่อสินค้า');
+    if (!sellerName.trim() || !contactPhone.trim() || !title.trim()) {
+      alert('กรุณากรอกชื่อผู้ลงประกาศ เบอร์ติดต่อ และชื่อสินค้าให้ครบถ้วน');
       return;
     }
 
@@ -78,13 +78,17 @@ export default function CommunityMarket() {
         ? `${description.trim() ? `${description.trim()}\n` : ''}LINE ID: @${cleanLine}`
         : description.trim() || null;
 
+      const finalPrice = postType === 'แจกฟรี' ? 0 : Number(price || 0);
+
       const { error } = await supabase.from('market_items').insert([
         {
           seller_name: sellerName.trim(),
-          contact_phone: contactPhone.trim() || null,
+          contact_phone: contactPhone.trim(),
+          seller_phone: contactPhone.trim(),
+          seller_device: navigator.userAgent,
           post_type: postType,
           title: title.trim(),
-          price: postType === 'แจกฟรี' ? 0 : Number(price || 0),
+          price: finalPrice,
           description: noteWithLine,
           image_url: imageUrl,
           status: 'available',
@@ -92,6 +96,20 @@ export default function CommunityMarket() {
       ]);
 
       if (error) throw error;
+
+      // ส่งแจ้งเตือนจุดสีแดงไปที่กระดิ่งของ "ประชาชน"
+      await supabase.from('notifications').insert([
+        {
+          target_role: 'citizen',
+          category: 'market',
+          title: `ประกาศตลาดนัดชุมชนใหม่ (${postType})`,
+          message: `${title.trim()} — ${
+            postType === 'แจกฟรี' || finalPrice === 0
+              ? 'ฟรี'
+              : `${finalPrice.toLocaleString('th-TH')} บาท`
+          }`,
+        },
+      ]);
 
       setSellerName('');
       setContactPhone('');
@@ -119,18 +137,6 @@ export default function CommunityMarket() {
 
     if (error) {
       alert(`อัปเดตสถานะไม่สำเร็จ: ${error.message}`);
-      return;
-    }
-    await fetchItems();
-  }
-
-  async function handleDeleteItem(id) {
-    const ok = window.confirm('ยืนยันการลบประกาศนี้?');
-    if (!ok) return;
-
-    const { error } = await supabase.from('market_items').delete().eq('id', id);
-    if (error) {
-      alert(`ลบไม่สำเร็จ: ${error.message}`);
       return;
     }
     await fetchItems();
@@ -198,9 +204,13 @@ export default function CommunityMarket() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-stone-700">เบอร์ติดต่อ</label>
+                <label className="mb-1 block text-xs font-medium text-stone-700">
+                  เบอร์ติดต่อ * (9-10 หลัก)
+                </label>
                 <input
-                  type="text"
+                  type="tel"
+                  required
+                  pattern="[0-9]{9,10}"
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="เช่น 0812345678"
@@ -408,14 +418,6 @@ export default function CommunityMarket() {
                       title={isSold ? 'เปลี่ยนเป็นยังมีอยู่' : 'ทำเครื่องหมายว่าขายแล้ว'}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteItem(item.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-medium text-stone-700 hover:bg-stone-900 hover:text-white"
-                      title="ลบประกาศ"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
